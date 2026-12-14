@@ -1,0 +1,21 @@
+{
+    "name": "meowbit-olympics",
+    "description": "Ten-event Olympic game for Meowbit (sprint, hurdles, long jump, weightlifting, archery, shooting, basketball, high jump, swimming, gymnastics)",
+    "tags": [
+        "olympics",
+        "sports",
+        "meowbit"
+    ],
+    "dependencies": {
+        "device": "*"
+    },
+    "files": [
+        "main.ts",
+        "README.md"
+    ],
+    "target": {
+        "name": "arcade",
+        "version": "1.0.0"
+    },
+    "preferredEditor": "tsprj"
+}
