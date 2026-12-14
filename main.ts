@@ -562,6 +562,37 @@ function gameMillis(): number {
     return control.millis() - pauseTotal
 }
 
+// Every event gets a time limit. If the player stops pressing, the event
+// ends with the score it has at that moment. It never hangs.
+let eventLimitAt = 0
+let limitWarned = false
+let limitLabel: Label = null
+
+function startLimit(sec: number) {
+    eventLimitAt = gameMillis() + sec * 1000
+    limitWarned = false
+    // Small countdown in the bottom corner for the last 10 seconds.
+    limitLabel = addLabel("", 2, 112, COL_TAN, image.font5)
+}
+
+function limitHit(now: number): boolean {
+    return eventLimitAt > 0 && now >= eventLimitAt
+}
+
+function limitTick(now: number) {
+    if (!isPlayPhase()) return
+    if (eventLimitAt <= 0) return
+    const rem = Math.ceil((eventLimitAt - now) / 1000)
+    if (limitLabel) {
+        limitLabel.text = rem <= 10 && rem > 0 ? "TIME " + rem : ""
+        limitLabel.color = rem <= 3 ? COL_RED : COL_TAN
+    }
+    if (!limitWarned && now >= eventLimitAt - 5000) {
+        limitWarned = true
+        music.playTone(900, 70)
+    }
+}
+
 function isPlayPhase(): boolean {
     return phase === "race" || phase === "hurdles" || phase === "longjump" ||
         phase === "weightlifting" || phase === "archery" || phase === "shooting" ||
@@ -602,6 +633,9 @@ function quitToTitle() {
 }
 
 function clearAll() {
+    // The time limit belongs to one event only.
+    eventLimitAt = 0
+    limitLabel = null
     labels = []
     promptLabel = null
     cdLabel = null
@@ -1362,6 +1396,7 @@ function beginSprint() {
     sprintDistLabel = addLabel("0M", 132, 16, COL_WHITE, image.font5)
     sprintMsgLabel = addCenter("READY...", 58, COL_WHITE, image.font8)
     addCenter("TAP A / B", 26, COL_WHITE, image.font5)
+    startLimit(30)
 }
 
 function sprintTap(btn: string) {
@@ -1384,6 +1419,11 @@ function sprintScore(t: number): number {
 }
 
 function updateSprint(now: number, pressA: boolean, pressB: boolean, dt: number) {
+    if (limitHit(now)) {
+        const t = Math.max(0, (now - raceStart) / 1000)
+        showResult(0, sprintScore(t), "TIME " + fmtTenths(t) + "S", "NO FINISH")
+        return
+    }
     if (now < raceStart) {
         sprintMsgLabel.text = "READY..."
         return
@@ -1462,6 +1502,7 @@ function beginHurdles() {
     hurdleTimeLabel = addLabel("TIME 0.0", 110, 16, COL_WHITE, image.font5)
     stumbleLabel = addCenter("", 64, COL_RED, image.font8)
     addCenter("A / B RUN, UP JUMP", 26, COL_WHITE, image.font5)
+    startLimit(40)
 }
 
 function updateHurdles(now: number, pressA: boolean, pressB: boolean, pressUp: boolean, dt: number) {
@@ -1469,6 +1510,11 @@ function updateHurdles(now: number, pressA: boolean, pressB: boolean, pressUp: b
         if (now >= hurdlesDoneAt) {
             showResult(1, hurdleScore(hurdleTime), "TIME " + fmtTenths(hurdleTime) + "S")
         }
+        return
+    }
+
+    if (limitHit(now)) {
+        showResult(1, hurdleScore(Math.max(0.1, hurdleTime)), "TIME " + fmtTenths(hurdleTime) + "S", "NO FINISH")
         return
     }
 
@@ -1618,6 +1664,7 @@ function beginLongJump() {
     ljAngleLabel = addLabel(ljAngleText(), 4, 108, COL_GREEN, image.font5)
     ljWindLabel = addLabel(ljWindText(), 104, 16, COL_LIGHTBLUE, image.font5)
     ljBestLabel = addLabel(ljBestText(), 4, 34, COL_TAN, image.font5)
+    startLimit(25)
 }
 
 function ljAngleText(): string {
@@ -1650,6 +1697,14 @@ function updateLongJump(now: number, pressA: boolean, pressB: boolean, pressUp: 
             }
             showResult(2, sc, detail)
         }
+        return
+    }
+
+    if (limitHit(now)) {
+        ljDone = true
+        ljFoul = true
+        ljDist = 0
+        showResult(2, 0, "NO JUMP", "TIME OUT")
         return
     }
 
@@ -1843,6 +1898,7 @@ function beginArchery() {
     arrowScoreLabel = addLabel("PT 0", 124, 16, COL_WHITE, image.font5)
     hitLabel = addCenter("", 86, COL_YELLOW, image.font8)
     addCenter("MATCH YELLOW TO PURPLE", 26, COL_LIGHTBLUE, image.font5)
+    startLimit(30)
 }
 
 function updateArchery(now: number, pressA: boolean, pressB: boolean, dt: number) {
@@ -1850,6 +1906,11 @@ function updateArchery(now: number, pressA: boolean, pressB: boolean, dt: number
         if (now >= archeryDoneAt) {
             showResult(4, arrowPoints, "HIT POINTS " + arrowPoints, "HITS " + joinNums(arrowHits))
         }
+        return
+    }
+
+    if (limitHit(now)) {
+        showResult(4, arrowPoints, "HIT POINTS " + arrowPoints, "TIME OUT")
         return
     }
 
@@ -2045,6 +2106,7 @@ function beginBasketball() {
     bbHitLabel = addCenter("", 62, COL_YELLOW, image.font8)
     bbCueLabel = addCenter("", 46, COL_RED, image.font8)
     addCenter("A JUMP, UP AT PEAK", 26, COL_WHITE, image.font5)
+    startLimit(30)
 }
 
 function updateBasketball(now: number, pressA: boolean, pressUp: boolean, dt: number) {
@@ -2052,6 +2114,11 @@ function updateBasketball(now: number, pressA: boolean, pressUp: boolean, dt: nu
         if (now >= bbDoneAt) {
             showResult(6, bbPoints, "HIT POINTS " + bbPoints, "HITS " + joinNums(bbHits))
         }
+        return
+    }
+
+    if (limitHit(now)) {
+        showResult(6, bbPoints, "HIT POINTS " + bbPoints, "TIME OUT")
         return
     }
 
@@ -2181,6 +2248,7 @@ function beginHighJump() {
     hjClearLabel = addLabel("CLEAR 0", 112, 16, COL_WHITE, image.font5)
     hjMsgLabel = addCenter("RUN UP!", 26, COL_LIGHTBLUE, image.font5)
     hjSetup()
+    startLimit(35)
 }
 
 function updateHighJump(now: number, pressA: boolean, pressB: boolean, pressUp: boolean, dt: number) {
@@ -2188,6 +2256,11 @@ function updateHighJump(now: number, pressA: boolean, pressB: boolean, pressUp: 
         if (now >= hjDoneAt) {
             showResult(7, hjScore(hjClears), "CLEARED " + hjClears + " / 3")
         }
+        return
+    }
+
+    if (limitHit(now)) {
+        showResult(7, hjScore(hjClears), "CLEARED " + hjClears + " / 3", "TIME OUT")
         return
     }
 
@@ -2307,6 +2380,7 @@ function beginSwimming() {
     swTimeLabel = addLabel("TIME 0.0", 4, 16, COL_WHITE, image.font5)
     swDistLabel = addLabel("DIST 0M", 108, 16, COL_WHITE, image.font5)
     swMsgLabel = addCenter("TAP IN RHYTHM!", 30, COL_LIGHTBLUE, image.font5)
+    startLimit(25)
 }
 
 function updateSwimming(now: number, pressUp: boolean, pressDown: boolean, dt: number) {
@@ -2316,6 +2390,11 @@ function updateSwimming(now: number, pressUp: boolean, pressDown: boolean, dt: n
             if (swDist >= 50 && swRivalDist < 50) sc = Math.min(100, sc + 5)
             showResult(8, sc, "TIME " + fmtTenths(swTime) + "S")
         }
+        return
+    }
+
+    if (limitHit(now)) {
+        showResult(8, swimScore(swTime), "TIME " + fmtTenths(swTime) + "S", "NO FINISH")
         return
     }
 
@@ -2406,6 +2485,8 @@ function updateSwimming(now: number, pressUp: boolean, pressDown: boolean, dt: n
         const drag = 2.4 + swFatigue * 2.2
         swSpeed -= swSpeed * drag * dt
         if (swSpeed < 0) swSpeed = 0
+        // Slow tapping keeps a small speed, so the race still moves on.
+        if (swSpeed < 9 && swLastTap > 0 && now - swLastTap < 1200) swSpeed = 9
 
         swDist += swSpeed * 0.34 * dt
         if (swDist > 0 && !swTurning) {
@@ -2762,6 +2843,7 @@ function beginDiving() {
     dvPointLabel = addLabel("PT 0", 124, 16, COL_WHITE, image.font5)
     dvMsgLabel = addCenter("READY...", 30, COL_LIGHTBLUE, image.font5)
     dvTipLabel = addCenter("", 39, COL_WHITE, image.font5)
+    startLimit(30)
 }
 
 function updateDiving(now: number, pressA: boolean, pressUp: boolean, dt: number) {
@@ -2769,6 +2851,11 @@ function updateDiving(now: number, pressA: boolean, pressUp: boolean, dt: number
         if (now >= dvDoneAt) showResult(12, dvPoints, "HIT POINTS " + dvPoints, "HITS " + joinNums(dvHits))
         return
     }
+    if (limitHit(now)) {
+        showResult(12, dvPoints, "HIT POINTS " + dvPoints, "TIME OUT")
+        return
+    }
+
     if (now < dvStart && dvDive === 0 && dvPhase === 0) {
         dvMsgLabel.text = "READY..."
         dvTipLabel.text = ""
@@ -3378,6 +3465,8 @@ game.onUpdate(function () {
     } else {
         pauseHold = 0
     }
+
+    limitTick(now)
 
     if (phase === "title") {
         updateTitle(now, pressA, pressB, pressUp, pressDown)
